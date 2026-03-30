@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Whack-a-Mole!</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a0a2e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      overflow: hidden;
+      padding: 12px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 8vw, 3.5rem);
+      margin-bottom: 8px;
+      text-shadow: 0 0 20px #ff6b6b, 0 0 40px #ff6b6b;
+      letter-spacing: 2px;
+    }
+
+    .scoreboard {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stat {
+      text-align: center;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 8px 18px;
+      min-width: 90px;
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #aaa;
+    }
+
+    .stat-value {
+      font-size: clamp(1.4rem, 5vw, 2rem);
+      font-weight: bold;
+      color: #7efff5;
+      text-shadow: 0 0 10px #7efff5;
+      line-height: 1.1;
+    }
+
+    #timer.danger .stat-value {
+      color: #ff6b6b;
+      text-shadow: 0 0 10px #ff6b6b;
+      animation: pulse 0.5s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.12); }
+    }
+
+    .combo-display {
+      font-size: 1.1rem;
+      font-weight: bold;
+      color: #ffd700;
+      text-shadow: 0 0 8px #ffd700;
+      height: 24px;
+      margin-bottom: 8px;
+      transition: opacity 0.3s;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(10px, 3vw, 18px);
+      margin-bottom: 16px;
+    }
+
+    .hole {
+      width: clamp(90px, 26vw, 130px);
+      height: clamp(90px, 26vw, 130px);
+      background: radial-gradient(ellipse at 40% 35%, #5a3e2b, #2e1a0e);
+      border-radius: 50%;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      border: 3px solid #4a2e1a;
+      box-shadow: inset 0 6px 18px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.4);
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.08s;
+      user-select: none;
+    }
+
+    .hole:active { transform: scale(0.94); }
+
+    .hole.miss-flash {
+      animation: missFlash 0.25s ease;
+    }
+
+    @keyframes missFlash {
+      0%   { border-color: #4a2e1a; box-shadow: inset 0 6px 18px rgba(0,0,0,0.6); }
+      50%  { border-color: #ff3030; box-shadow: inset 0 6px 18px rgba(255,0,0,0.4), 0 0 20px rgba(255,0,0,0.5); }
+      100% { border-color: #4a2e1a; box-shadow: inset 0 6px 18px rgba(0,0,0,0.6); }
+    }
+
+    .mole {
+      position: absolute;
+      bottom: -100%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(2.8rem, 9vw, 4.2rem);
+      line-height: 1;
+      transition: bottom 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .mole.whacked {
+      animation: whacked 0.3s ease forwards;
+    }
+
+    @keyframes whacked {
+      0%   { transform: translateX(-50%) scale(1) rotate(0deg); }
+      40%  { transform: translateX(-50%) scale(1.4) rotate(-15deg); }
+      100% { transform: translateX(-50%) scale(0) rotate(30deg); opacity: 0; }
+    }
+
+    .hole.active .mole { bottom: 8%; }
+
+    .score-pop {
+      position: absolute;
+      top: 10%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 1.2rem;
+      font-weight: bold;
+      pointer-events: none;
+      animation: scorePop 0.7s ease forwards;
+      z-index: 10;
+    }
+
+    @keyframes scorePop {
+      0%   { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+      100% { transform: translateX(-50%) translateY(-50px) scale(1.4); opacity: 0; }
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    button {
+      padding: 12px 26px;
+      font-size: clamp(0.9rem, 3.5vw, 1.1rem);
+      font-weight: bold;
+      border: none;
+      border-radius: 30px;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:active { transform: scale(0.93); }
+
+    #startBtn {
+      background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(255,107,107,0.5);
+    }
+
+    .diff-btn {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 10px 18px;
+      font-size: 0.85rem;
+    }
+
+    .diff-btn.selected {
+      background: rgba(126, 255, 245, 0.2);
+      border-color: #7efff5;
+      color: #7efff5;
+    }
+
+    .highscore {
+      font-size: 0.8rem;
+      color: #888;
+      margin-top: 4px;
+    }
+
+    .highscore span { color: #ffd700; }
+
+    /* Overlay */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(4px);
+    }
+
+    #overlay.hidden { display: none; }
+
+    .overlay-box {
+      background: linear-gradient(135deg, #1a0a2e, #2e1060);
+      border: 2px solid rgba(126,255,245,0.3);
+      border-radius: 20px;
+      padding: 36px 40px;
+      text-align: center;
+      max-width: 340px;
+      width: 90%;
+      box-shadow: 0 0 60px rgba(126,255,245,0.15);
+    }
+
+    .overlay-box h2 {
+      font-size: clamp(1.8rem, 7vw, 2.4rem);
+      margin-bottom: 8px;
+    }
+
+    .overlay-box .final-score {
+      font-size: clamp(2.5rem, 10vw, 4rem);
+      font-weight: bold;
+      color: #7efff5;
+      text-shadow: 0 0 20px #7efff5;
+      margin: 10px 0;
+    }
+
+    .overlay-box p {
+      color: #ccc;
+      margin-bottom: 4px;
+      font-size: 0.95rem;
+    }
+
+    .new-record {
+      color: #ffd700 !important;
+      font-size: 1.1rem !important;
+      font-weight: bold;
+      text-shadow: 0 0 10px #ffd700;
+      margin-bottom: 10px !important;
+    }
+
+    #playBtn {
+      background: linear-gradient(135deg, #7efff5, #00b4d8);
+      color: #1a0a2e;
+      margin-top: 16px;
+      font-size: 1.1rem;
+      padding: 14px 36px;
+      box-shadow: 0 4px 20px rgba(126,255,245,0.4);
+    }
+
+    /* Particles */
+    .particle {
+      position: fixed;
+      pointer-events: none;
+      font-size: 1.5rem;
+      animation: floatUp 0.9s ease forwards;
+      z-index: 200;
+    }
+
+    @keyframes floatUp {
+      0%   { transform: translateY(0) scale(1); opacity: 1; }
+      100% { transform: translateY(-120px) scale(0.3); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🔨 Whack-a-Mole</h1>
+
+  <div class="scoreboard">
+    <div class="stat">
+      <div class="stat-label">Score</div>
+      <div class="stat-value" id="scoreVal">0</div>
+    </div>
+    <div class="stat" id="timer">
+      <div class="stat-label">Time</div>
+      <div class="stat-value" id="timeVal">30</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Best</div>
+      <div class="stat-value" id="bestVal">0</div>
+    </div>
+  </div>
+
+  <div class="combo-display" id="comboDisplay"></div>
+
+  <div class="grid" id="grid">
+    <div class="hole" data-index="0"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="1"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="2"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="3"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="4"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="5"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="6"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="7"><div class="mole">🦡</div></div>
+    <div class="hole" data-index="8"><div class="mole">🦡</div></div>
+  </div>
+
+  <div class="controls">
+    <button class="diff-btn selected" data-diff="easy">🐢 Easy</button>
+    <button class="diff-btn" data-diff="medium">⚡ Medium</button>
+    <button class="diff-btn" data-diff="hard">🔥 Hard</button>
+  </div>
+
+  <button id="startBtn">Start Game</button>
+  <div class="highscore">All-time best: <span id="allTimeBest">0</span></div>
+
+  <!-- Overlay -->
+  <div id="overlay">
+    <div class="overlay-box">
+      <h2>🦡 Whack-a-Mole</h2>
+      <p>Tap the moles before they hide!</p>
+      <div class="final-score" id="overlayScore" style="display:none"></div>
+      <p class="new-record" id="newRecord" style="display:none">🏆 New Record!</p>
+      <p id="overlayMsg" style="margin-top:12px;color:#aaa;font-size:0.85rem">Choose difficulty and start!</p>
+      <button id="playBtn">Play!</button>
+    </div>
+  </div>
+
+<script>
+  // ── Audio ──────────────────────────────────────────────────────────────────
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playTone(freq, type, duration, vol = 0.3) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.5, ctx.currentTime + duration);
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  }
+
+  function whackSound() { playTone(440, 'square', 0.08, 0.4); playTone(300, 'sawtooth', 0.12, 0.2); }
+  function missSound()  { playTone(150, 'sawtooth', 0.15, 0.15); }
+  function comboSound(n) { playTone(220 + n * 80, 'sine', 0.15, 0.35); }
+  function endSound()   { [440,330,220].forEach((f,i) => setTimeout(() => playTone(f,'triangle',0.3,0.4), i*140)); }
+
+  function resumeAudio() { if (ctx.state === 'suspended') ctx.resume(); }
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  const DIFFICULTIES = {
+    easy:   { upTime: 1200, interval: 1400, maxActive: 1 },
+    medium: { upTime: 800,  interval: 900,  maxActive: 2 },
+    hard:   { upTime: 500,  interval: 600,  maxActive: 3 },
+  };
+
+  let score = 0, timeLeft = 30, gameRunning = false;
+  let combo = 0, lastWhackTime = 0;
+  let moleTimers = [], tickInterval = null, spawnInterval = null;
+  let difficulty = 'easy';
+  let sessionBest = 0;
+
+  const holes = Array.from(document.querySelectorAll('.hole'));
+  const scoreVal   = document.getElementById('scoreVal');
+  const timeVal    = document.getElementById('timeVal');
+  const bestVal    = document.getElementById('bestVal');
+  const allTimeBest= document.getElementById('allTimeBest');
+  const comboDisp  = document.getElementById('comboDisplay');
+  const overlay    = document.getElementById('overlay');
+  const overlayScore = document.getElementById('overlayScore');
+  const newRecord  = document.getElementById('newRecord');
+  const overlayMsg = document.getElementById('overlayMsg');
+  const timerEl    = document.getElementById('timer');
+  const startBtn   = document.getElementById('startBtn');
+  const playBtn    = document.getElementById('playBtn');
+  const diffBtns   = document.querySelectorAll('.diff-btn');
+
+  function getAllTimeBest() { return parseInt(localStorage.getItem('wam_best') || '0'); }
+  function setAllTimeBest(v) { localStorage.setItem('wam_best', v); }
+
+  allTimeBest.textContent = getAllTimeBest();
+
+  // ── Mole logic ─────────────────────────────────────────────────────────────
+  function getActiveCount() { return holes.filter(h => h.classList.contains('active')).length; }
+
+  function showMole(index) {
+    const hole = holes[index];
+    if (hole.classList.contains('active') || hole.dataset.hidden === 'true') return;
+
+    const mole = hole.querySelector('.mole');
+    mole.classList.remove('whacked');
+    hole.classList.add('active');
+    hole.dataset.hidden = 'false';
+
+    const { upTime } = DIFFICULTIES[difficulty];
+    const t = setTimeout(() => hideMole(index, false), upTime);
+    moleTimers[index] = t;
+  }
+
+  function hideMole(index, whacked) {
+    const hole = holes[index];
+    hole.classList.remove('active');
+    hole.dataset.hidden = 'true';
+    clearTimeout(moleTimers[index]);
+
+    // Brief cooldown before this hole can show again
+    setTimeout(() => { hole.dataset.hidden = 'false'; }, 200);
+  }
+
+  function spawnMole() {
+    if (!gameRunning) return;
+    const { maxActive } = DIFFICULTIES[difficulty];
+    if (getActiveCount() >= maxActive) return;
+
+    const available = holes
+      .map((h, i) => i)
+      .filter(i => !holes[i].classList.contains('active') && holes[i].dataset.hidden !== 'true');
+
+    if (available.length === 0) return;
+
+    const idx = available[Math.floor(Math.random() * available.length)];
+    showMole(idx);
+  }
+
+  // ── Hit detection ──────────────────────────────────────────────────────────
+  function handleHoleHit(e, hole) {
+    e.preventDefault();
+    resumeAudio();
+    if (!gameRunning) return;
+
+    const index = parseInt(hole.dataset.index);
+
+    if (hole.classList.contains('active')) {
+      // HIT!
+      const mole = hole.querySelector('.mole');
+      clearTimeout(moleTimers[index]);
+      mole.classList.add('whacked');
+      hole.classList.remove('active');
+      hole.dataset.hidden = 'true';
+      setTimeout(() => { mole.classList.remove('whacked'); hole.dataset.hidden = 'false'; }, 320);
+
+      const now = Date.now();
+      combo = (now - lastWhackTime < 800) ? combo + 1 : 1;
+      lastWhackTime = now;
+
+      const pts = 10 + (combo > 1 ? (combo - 1) * 5 : 0);
+      score += pts;
+      if (score > sessionBest) { sessionBest = score; bestVal.textContent = sessionBest; }
+      scoreVal.textContent = score;
+
+      whackSound();
+      if (combo > 1) { comboSound(Math.min(combo, 8)); showCombo(combo); }
+
+      showScorePop(hole, pts, combo);
+      spawnParticle(e);
+    } else {
+      // MISS
+      missSound();
+      hole.classList.add('miss-flash');
+      setTimeout(() => hole.classList.remove('miss-flash'), 260);
+    }
+  }
+
+  holes.forEach(hole => {
+    hole.addEventListener('click',      e => handleHoleHit(e, hole));
+    hole.addEventListener('touchstart', e => handleHoleHit(e, hole), { passive: false });
+  });
+
+  // ── Score popup ────────────────────────────────────────────────────────────
+  function showScorePop(hole, pts, combo) {
+    const pop = document.createElement('div');
+    pop.className = 'score-pop';
+    pop.textContent = combo > 1 ? `+${pts} x${combo}!` : `+${pts}`;
+    pop.style.color = combo > 2 ? '#ffd700' : '#7efff5';
+    hole.appendChild(pop);
+    setTimeout(() => pop.remove(), 700);
+  }
+
+  function showCombo(n) {
+    const msgs = ['', '', 'Nice!', 'Hot!', 'Combo!', 'Crazy!!', 'Insane!!!', 'GODLIKE!!!!'];
+    comboDisp.textContent = n >= msgs.length ? '🔥 UNSTOPPABLE!' : (n >= 2 ? msgs[n] || `x${n}!` : '');
+    comboDisp.style.opacity = '1';
+    clearTimeout(comboDisp._t);
+    comboDisp._t = setTimeout(() => { comboDisp.style.opacity = '0'; }, 900);
+  }
+
+  // ── Particles ──────────────────────────────────────────────────────────────
+  function spawnParticle(e) {
+    const emojis = ['💥','⭐','✨','🌟','💫'];
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+    const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+    p.style.left = clientX + 'px';
+    p.style.top  = clientY + 'px';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 900);
+  }
+
+  // ── Game loop ──────────────────────────────────────────────────────────────
+  function startGame() {
+    resumeAudio();
+    score = 0; timeLeft = 30; combo = 0; sessionBest = 0;
+    scoreVal.textContent = '0';
+    bestVal.textContent = '0';
+    timeVal.textContent = '30';
+    timerEl.classList.remove('danger');
+    comboDisp.textContent = '';
+    holes.forEach(h => { h.classList.remove('active'); h.dataset.hidden = 'false'; });
+
+    overlay.classList.add('hidden');
+    gameRunning = true;
+
+    const { interval } = DIFFICULTIES[difficulty];
+    spawnInterval = setInterval(spawnMole, interval);
+    tickInterval  = setInterval(tick, 1000);
+    spawnMole();
+  }
+
+  function tick() {
+    timeLeft--;
+    timeVal.textContent = timeLeft;
+    if (timeLeft <= 10) timerEl.classList.add('danger');
+    if (timeLeft <= 0) endGame();
+  }
+
+  function endGame() {
+    gameRunning = false;
+    clearInterval(spawnInterval);
+    clearInterval(tickInterval);
+    moleTimers.forEach(clearTimeout);
+    holes.forEach(h => h.classList.remove('active'));
+    endSound();
+
+    const best = getAllTimeBest();
+    const isRecord = score > best;
+    if (isRecord) setAllTimeBest(score);
+    allTimeBest.textContent = isRecord ? score : best;
+
+    setTimeout(() => {
+      overlayScore.textContent = score;
+      overlayScore.style.display = 'block';
+      newRecord.style.display = isRecord ? 'block' : 'none';
+      overlayMsg.textContent = score === 0 ? "Let's try that again!" : score < 50 ? 'Not bad!' : score < 120 ? 'Great job!' : 'Amazing!';
+      playBtn.textContent = 'Play Again';
+      overlay.classList.remove('hidden');
+    }, 400);
+  }
+
+  // ── Controls ───────────────────────────────────────────────────────────────
+  diffBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (gameRunning) return;
+      difficulty = btn.dataset.diff;
+      diffBtns.forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    });
+  });
+
+  startBtn.addEventListener('click', () => { resumeAudio(); startGame(); });
+  playBtn .addEventListener('click', () => { resumeAudio(); startGame(); });
+
+  // Prevent pull-to-refresh on mobile
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
